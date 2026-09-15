@@ -1,6 +1,7 @@
 namespace kodoo.UKBanking;
 
 using Microsoft.Purchases.Vendor;
+using kodoo.BCUKBankFormats;
 
 tableextension 70504 "Vendor Bank Account" extends "Vendor Bank Account"
 {
@@ -24,6 +25,13 @@ tableextension 70504 "Vendor Bank Account" extends "Vendor Bank Account"
         {
             Caption = 'Intermediary Agent SWIFT (BIC) Code';
             ToolTip = 'If the transaction requires an intermediary bank enter the SWIFT (BIC) code of the intermediary here.';
+            DataClassification = CustomerContent;
+            AllowInCustomizations = AsReadWrite;
+        }
+        field(70503; "Charge Bearer"; Enum ChargeBearerType)
+        {
+            Caption = 'Charge Bearer';
+            ToolTip = 'ChargeBearerType1Code, SHAR, CRED or DEBT';
             DataClassification = CustomerContent;
             AllowInCustomizations = AsReadWrite;
         }

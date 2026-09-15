@@ -59,6 +59,13 @@ tableextension 70500 "Payment Export Data" extends "Payment Export Data"
             DataClassification = CustomerContent;
             AllowInCustomizations = AsReadWrite;
         }
+        field(70512; "Charge Bearer"; Enum ChargeBearerType)
+        {
+            Caption = 'Charge Bearer';
+            ToolTip = 'ChargeBearerType1Code, SHAR, CRED or DEBT';
+            DataClassification = CustomerContent;
+            AllowInCustomizations = AsReadWrite;
+        }
 
     }
 }

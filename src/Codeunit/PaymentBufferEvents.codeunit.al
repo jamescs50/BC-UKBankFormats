@@ -50,6 +50,7 @@ codeunit 70501 UKBank_PaymentBufferEvents
             PaymentExportData."Recipient Name" := VendorBankAccount."Account Name";
         PaymentExportData."Intermediary Agent Name" := VendorBankAccount."Intermediary Agent Name";
         PaymentExportData."Intermediary SWIFT Code" := VendorBankAccount."Intermediary SWIFT Code";
+
         if this.BankRules.UKBankType(PaymentExportData) = "UK Bank File Format"::None then
             exit;
         PaymentExportData."Recipient Bank Branch No." := VendorBankAccount."Bank Branch No.";
@@ -68,7 +69,6 @@ codeunit 70501 UKBank_PaymentBufferEvents
         PaymentExportData."Recipient IBAN" := BankAccount.IBAN;
     end;
 
-
     [EventSubscriber(ObjectType::Codeunit, codeunit::"SEPA CT-Fill Export Buffer", OnFillExportBufferOnBeforeInsertPaymentExportData, '', false, false)]
     local procedure PaymentExportData_OnFillExportBufferOnBeforeInsertPaymentExportData(var PaymentExportData: Record "Payment Export Data"; var TempGenJnlLine: Record "Gen. Journal Line" temporary)
     var
@@ -78,9 +78,22 @@ codeunit 70501 UKBank_PaymentBufferEvents
             GenJnlBatch.Init();
         PaymentExportData."Service Level" := GenJnlBatch."Service Level";
         PaymentExportData."SEPA Batch Booking" := true;  //indicates that we want one entry on our 
-
+        PaymentExportData."Charge Bearer" := TempGenJnlLine."Charge Bearer";
     end;
 
+    [EventSubscriber(objecttype::table, database::"Gen. Journal Line", OnAfterValidateEvent, "Recipient Bank Account", false, false)]
+
+    #region general journal line Charge Bearer default
+    local procedure GenJournalLine_OnAfterValidate_RecipientBankAccount(var Rec: Record "Gen. Journal Line")
+    var
+        VendBankAccount: Record "Vendor Bank Account";
+    begin
+        if rec."Account Type" = enum::"Gen. Journal Account Type"::Vendor then begin
+            if VendBankAccount.get(rec."Account No.", Rec."Recipient Bank Account") then
+                rec."Charge Bearer" := VendBankAccount."Charge Bearer";
+        end;
+    end;
+    #endregion
 
     var
         BankRules: Codeunit "Bank Export Rules";

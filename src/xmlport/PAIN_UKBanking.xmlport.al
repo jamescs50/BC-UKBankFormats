@@ -440,6 +440,26 @@ xmlport 70500 UKBanking_PAIN_001_001_03
                             }
                         }
 
+                        textelement(ChrgBr)
+                        {
+                            XmlName = 'ChrgBr';
+                            trigger OnBeforePassVariable()
+                            begin
+                                if paymentexportdata."Charge Bearer" = ChargeBearerType::BLANK then
+                                    currXMLport.Skip()
+                                else
+                                    case paymentexportdata."Charge Bearer" of
+                                        ChargeBearerType::CRED:
+                                            ChrgBr := 'CRED';
+                                        ChargeBearerType::DEBT:
+                                            ChrgBr := 'DEBT';
+                                        ChargeBearerType::SHAR:
+                                            ChrgBr := 'SHAR';
+                                        ChargeBearerType::SLEV:
+                                            ChrgBr := 'SLEV';
+                                    end;
+                            end;
+                        }
                         textelement(IntrmyAgt1)
                         {
                             textelement(IntrmyAgt1FinInstnId)

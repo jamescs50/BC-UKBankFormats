@@ -1,10 +1,11 @@
 namespace kodoo.UKBanking;
+
 using Microsoft.Bank.DirectDebit;
+using Microsoft.Finance.GeneralLedger.Journal;
+using Microsoft.Finance.GeneralLedger.Setup;
 using Microsoft.HumanResources.Employee;
 using Microsoft.Purchases.Vendor;
-using Microsoft.Finance.GeneralLedger.Setup;
 using Microsoft.Sales.Customer;
-using Microsoft.Finance.GeneralLedger.Journal;
 
 codeunit 70502 UKBank_PaymentLineValidator
 {

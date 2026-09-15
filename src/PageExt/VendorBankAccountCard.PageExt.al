@@ -26,6 +26,11 @@ pageextension 70503 "Vendor Bank Account Card" extends "Vendor Bank Account Card
                 ApplicationArea = All;
                 Importance = Additional;
             }
+            field("Charge Bearer"; Rec."Charge Bearer")
+            {
+                ApplicationArea = All;
+                Importance = Additional;
+            }
         }
     }
 }
