@@ -1,10 +1,9 @@
 namespace kodoo.UKBanking;
 
+using Microsoft.Bank.DirectDebit;
+using Microsoft.Bank.Payment;
 using Microsoft.Finance.GeneralLedger.Journal;
 using Microsoft.Foundation.Company;
-using Microsoft.Bank.Payment;
-using Microsoft.Bank.DirectDebit;
-using Microsoft.Bank.BankAccount;
 using System.Text;
 
 xmlport 70500 UKBanking_PAIN_001_001_03
@@ -107,14 +106,18 @@ xmlport 70500 UKBanking_PAIN_001_001_03
                             textelement(initgptyorgid)
                             {
                                 XmlName = 'OrgId';
-                                fieldelement(BICOrBEI; CompanyInformation."SWIFT Code")
-                                {
-                                    trigger OnBeforePassField()
-                                    begin
-                                        if CompanyInformation."SWIFT Code" = '' then
-                                            currXMLport.Skip();
-                                    end;
-                                }
+                                //BIC / SWIFT will generally be the ID of the company's bank - not the company. This caused a 
+                                //failure on HSBC international payments.
+                                //fieldelement(BICOrBEI; CompanyInformation."SWIFT Code")
+                                //{
+                                //    trigger OnBeforePassField()
+                                //    begin
+                                //        if CompanyInformation."SWIFT Code" = '' then
+                                //            currXMLport.Skip();
+                                //        if this.BankRules.SuppressBICIBAN() then
+                                //            currXMLport.Skip();
+                                //    end;
+                                //}
                                 textelement(initgptyothrinitgpty)
                                 {
                                     XmlName = 'Othr';
@@ -123,7 +126,7 @@ xmlport 70500 UKBanking_PAIN_001_001_03
                                         XmlName = 'Id';
                                         trigger OnBeforePassVariable()
                                         begin
-                                            GrpHdrInitgPtyIdOrgIdOthrId := BankRules.OrganisationID();
+                                            GrpHdrInitgPtyIdOrgIdOthrId := this.BankRules.OrganisationID();
                                         end;
                                     }
                                 }
@@ -189,6 +192,13 @@ xmlport 70500 UKBanking_PAIN_001_001_03
                                     currXMLport.Skip();
                             end;
                         }
+                        trigger OnBeforePassVariable()
+                        begin
+                            ScvLvlCd := this.BankRules.GetServiceLevelCode(PaymentExportDataGroup);
+                            if (ScvLvlCd = '') and this.BankRules.SuppressLocalInstrument() then
+                                currXMLport.Skip();
+                        end;
+
                     }
 
                     fieldelement(ReqdExctnDt; PaymentExportDataGroup."Transfer Date") { }
@@ -236,37 +246,44 @@ xmlport 70500 UKBanking_PAIN_001_001_03
                                 end;
                             }
                         }
+
+                        //HSBC BACS uses this section for BACS SUN ref and cannot contain bank sort code
                         textelement(dbtrid)
                         {
                             XmlName = 'Id';
                             textelement(dbtrorgid)
                             {
                                 XmlName = 'OrgId';
-                                fieldelement(BICOrBEI; PaymentExportDataGroup."Sender Bank BIC")
-                                {
-                                    trigger OnBeforePassField()
-                                    begin
-                                        if PaymentExportDataGroup."Sender Bank BIC" = '' then
-                                            currXMLport.skip();
-                                    end;
-                                }
+                                //fieldelement(BICOrBEI; PaymentExportDataGroup."Sender Bank BIC")
+                                //{
+                                //    trigger OnBeforePassField()
+                                //    begin
+                                //        if this.BankRules.SuppressBICIBAN() then
+                                //            currXMLport.skip();
+                                //    end;
+                                //}
                                 textelement(dbtrorgidOthr)
                                 {
                                     XmlName = 'Othr';
-                                    fieldelement(DbtrOrgIdOthrId; PaymentExportDataGroup."Sender Bank Branch No.")
+                                    textelement(DbtrOrgIdOthrId)
                                     {
                                         XmlName = 'Id';
                                     }
+                                    trigger OnBeforePassVariable()
+                                    begin
+                                        if DbtrOrgIdOthrId = '' then
+                                            currXMLport.Skip();
+                                    end;
                                 }
                             }
-
                             trigger OnBeforePassVariable()
                             begin
-                                if (PaymentExportDataGroup."Sender Bank BIC" = '') and
-                                (PaymentExportDataGroup."Sender Bank Branch No." = '') then
+                                DbtrOrgIdOthrId := BankRules.ServiceUserNumber();
+                                if (DbtrOrgIdOthrId = '') then
                                     currXMLport.Skip();
                             end;
                         }
+
                     }
                     textelement(DbtrAcct)
                     {
@@ -281,7 +298,7 @@ xmlport 70500 UKBanking_PAIN_001_001_03
 
                                 trigger OnBeforePassField()
                                 begin
-                                    if BankRules.SupressIBAN() then
+                                    if this.BankRules.SuppressBICIBAN() then
                                         currXMLport.Skip();
                                 end;
                             }
@@ -296,7 +313,9 @@ xmlport 70500 UKBanking_PAIN_001_001_03
                                 }
                                 trigger OnBeforePassVariable()
                                 begin
-                                    dbtracctOthrId := BankRules.GetdbtracctOthrId(PaymentExportDataGroup);
+                                    if this.BankRules.SuppressSortCodeAccountNo() then
+                                        currXMLport.Skip();
+                                    dbtracctOthrId := this.BankRules.GetDbtrAcctOthrId(PaymentExportDataGroup);
                                     if dbtracctOthrId = '' then
                                         currXMLport.Skip();
                                 end;
@@ -309,7 +328,7 @@ xmlport 70500 UKBanking_PAIN_001_001_03
                         MinOccurs = Once;
                         MaxOccurs = Once;
 
-                        textelement(dbtragtfininstnid)
+                        textelement(DbtrAgtFinInstnId)
                         {
                             XmlName = 'FinInstnId';
                             MinOccurs = Once;
@@ -321,7 +340,7 @@ xmlport 70500 UKBanking_PAIN_001_001_03
 
                                 trigger OnBeforePassField()
                                 begin
-                                    if PaymentExportDataGroup."Sender Bank BIC" = '' then
+                                    if this.BankRules.SuppressBICIBAN() then
                                         currXMLport.Skip();
                                 end;
                             }
@@ -336,6 +355,27 @@ xmlport 70500 UKBanking_PAIN_001_001_03
                                     MaxOccurs = Once;
                                     MinOccurs = Zero;
                                 }
+                                trigger OnBeforePassVariable()
+                                begin
+                                    if this.BankRules.SuppressSortCodeAccountNo() then
+                                        currXMLport.Skip();
+                                end;
+                            }
+                            textelement(dbtragtfininstnidPstlAdr)
+                            {
+                                XmlName = 'PstlAdr';
+
+                                fieldelement(dbtragtfininstnidPstlAdrCtry;
+                                paymentexportdatagroup."Sender Bank Country/Region")
+                                {
+                                    XmlName = 'Ctry';
+                                    MaxOccurs = Once;
+                                    MinOccurs = Once;
+                                }
+                                trigger OnBeforePassVariable()
+                                begin
+                                    if paymentexportdatagroup."Sender Bank Country/Region" = '' then currXMLport.Skip();
+                                end;
                             }
                         }
                     }
@@ -365,21 +405,22 @@ xmlport 70500 UKBanking_PAIN_001_001_03
                         {
                             XmlName = 'PmtTpInf';
 
-                            textelement(CdtTrfTxInfPmtTpInfSvcLvl)
-                            {
-                                XmlName = 'SvcLvl';
-                                textelement(CdtTrfTxInfPmtTpInfSvcLvlCd)
-                                {
-                                    XmlName = 'Cd';
-
-                                }
-                                trigger OnBeforePassVariable()
-                                begin
-                                    CdtTrfTxInfPmtTpInfSvcLvlCd := BankRules.GetServiceLevelCode(PaymentExportDataGroup);
-                                    if CdtTrfTxInfPmtTpInfSvcLvlCd = '' then
-                                        currXMLport.Skip();
-                                end;
-                            }
+                            //Removed as HSBC requies *only* the debtor SvcLvl tag 
+                            //textelement(CdtTrfTxInfPmtTpInfSvcLvl)
+                            //{
+                            //    XmlName = 'SvcLvl';
+                            //    textelement(CdtTrfTxInfPmtTpInfSvcLvlCd)
+                            //    {
+                            //        XmlName = 'Cd';
+                            //
+                            //    }
+                            //    trigger OnBeforePassVariable()
+                            //    begin
+                            //        CdtTrfTxInfPmtTpInfSvcLvlCd := this.BankRules.GetServiceLevelCode(PaymentExportDataGroup);
+                            //        if CdtTrfTxInfPmtTpInfSvcLvlCd = '' then
+                            //            currXMLport.Skip();
+                            //    end;
+                            //}
 
 
 
@@ -399,6 +440,48 @@ xmlport 70500 UKBanking_PAIN_001_001_03
                             }
                         }
 
+                        textelement(ChrgBr)
+                        {
+                            XmlName = 'ChrgBr';
+                            trigger OnBeforePassVariable()
+                            begin
+                                if paymentexportdata."Charge Bearer" = ChargeBearerType::BLANK then
+                                    currXMLport.Skip()
+                                else
+                                    case paymentexportdata."Charge Bearer" of
+                                        ChargeBearerType::CRED:
+                                            ChrgBr := 'CRED';
+                                        ChargeBearerType::DEBT:
+                                            ChrgBr := 'DEBT';
+                                        ChargeBearerType::SHAR:
+                                            ChrgBr := 'SHAR';
+                                        ChargeBearerType::SLEV:
+                                            ChrgBr := 'SLEV';
+                                    end;
+                            end;
+                        }
+                        textelement(IntrmyAgt1)
+                        {
+                            textelement(IntrmyAgt1FinInstnId)
+                            {
+                                XmlName = 'FinInstnId';
+                                fieldelement(IntrmyAgt1FinInstnIdBIC; paymentexportdata."Intermediary SWIFT Code")
+                                {
+                                    XmlName = 'BIC';
+                                }
+                                fieldelement(IntrmyAgt1FinInstnIdNm; paymentexportdata."Intermediary Agent Name")
+                                {
+                                    XmlName = 'Nm';
+                                }
+                            }
+
+                            trigger OnBeforePassVariable()
+                            begin
+                                if paymentexportdata."Intermediary SWIFT Code" = '' then
+                                    currXMLport.Skip();
+                            end;
+                        }
+
                         textelement(CdtrAgt)
                         {
                             textelement(cdtragtfininstnid)
@@ -410,7 +493,7 @@ xmlport 70500 UKBanking_PAIN_001_001_03
                                     FieldValidate = Yes;
                                     trigger OnBeforePassField()
                                     begin
-                                        if (paymentexportdata."Recipient Bank BIC" = '') then
+                                        if this.BankRules.SuppressBICIBAN() then
                                             currXMLport.Skip();
                                     end;
                                 }
@@ -424,7 +507,7 @@ xmlport 70500 UKBanking_PAIN_001_001_03
                                     }
                                     trigger OnBeforePassVariable()
                                     begin
-                                        if (paymentexportdata."Recipient Bank Branch No." = '') then
+                                        if this.BankRules.SuppressSortCodeAccountNo() then
                                             currXMLport.Skip();
                                     end;
                                 }
@@ -445,7 +528,7 @@ xmlport 70500 UKBanking_PAIN_001_001_03
                             {
                                 trigger OnBeforePassField()
                                 begin
-                                    paymentexportdata."Recipient Name" := Format(StrConvMgt.WindowsToASCII(paymentexportdata."Recipient Name"), -18);
+                                    paymentexportdata."Recipient Name" := Format(StrConvMgt.WindowsToASCII(paymentexportdata."Recipient Name"), -140);
                                 end;
                             }
 
@@ -453,8 +536,9 @@ xmlport 70500 UKBanking_PAIN_001_001_03
                             {
                                 XmlName = 'PstlAdr';
 
-                                fieldelement(StrtNm; paymentexportdata."Recipient Address")
+                                fieldelement(Cdtr_PstlAr_StrtNm; paymentexportdata."Recipient Address")
                                 {
+                                    XmlName = 'StrtNm';
 
                                     trigger OnBeforePassField()
                                     begin
@@ -463,27 +547,38 @@ xmlport 70500 UKBanking_PAIN_001_001_03
                                     end;
                                 }
 
-                                fieldelement(PstCd; paymentexportdata."Recipient Post Code")
+                                fieldelement(Cdtr_PstlAr_PstCd; paymentexportdata."Recipient Post Code")
                                 {
+                                    XmlName = 'PstCd';
+
                                     trigger OnBeforePassField()
                                     begin
                                         if paymentexportdata."Recipient Post Code" = '' then
                                             currXMLport.Skip();
                                     end;
                                 }
-
-                                fieldelement(TwnNm; paymentexportdata."Recipient City")
+                                fieldelement(Cdtr_PstlAr_TwnNm; paymentexportdata."Recipient City")
                                 {
-
+                                    XmlName = 'TwnNm';
                                     trigger OnBeforePassField()
                                     begin
                                         if paymentexportdata."Recipient City" = '' then
                                             currXMLport.Skip();
                                     end;
                                 }
-
-                                fieldelement(Ctry; paymentexportdata."Recipient Country/Region Code")
+                                fieldelement(Cdtr_PstlAr_CtrySubDvsn; paymentexportdata."Recipient County")
                                 {
+                                    XmlName = 'CtrySubDvsn';
+
+                                    trigger OnBeforePassField()
+                                    begin
+                                        if paymentexportdata."Recipient County" = '' then
+                                            currXMLport.Skip();
+                                    end;
+                                }
+                                fieldelement(Cdtr_PstlAr_Ctry; paymentexportdata."Recipient Country/Region Code")
+                                {
+                                    XmlName = 'Ctry';
                                     trigger OnBeforePassField()
                                     begin
                                         if paymentexportdata."Recipient Country/Region Code" = '' then
@@ -517,7 +612,7 @@ xmlport 70500 UKBanking_PAIN_001_001_03
 
                                     trigger OnBeforePassField()
                                     begin
-                                        if (paymentexportdata."Recipient IBAN" = '') or BankRules.SupressIBAN() then
+                                        if (paymentexportdata."Recipient IBAN" = '') or BankRules.SuppressBICIBAN() then
                                             currXMLport.Skip();
                                     end;
                                 }
@@ -530,7 +625,7 @@ xmlport 70500 UKBanking_PAIN_001_001_03
                                     }
                                     trigger OnBeforePassVariable()
                                     begin
-                                        if paymentexportdata."Recipient Bank Acc. No." = '' then
+                                        if this.BankRules.SuppressSortCodeAccountNo() and (paymentexportdata."Recipient IBAN" <> '') then
                                             currXMLport.Skip();
                                     end;
                                 }
@@ -540,43 +635,58 @@ xmlport 70500 UKBanking_PAIN_001_001_03
                         textelement(RmtInf)
                         {
                             MinOccurs = Zero;
-
-                            textelement(Strd)
+                            textelement(RmtInfUstrd)
                             {
-                                MinOccurs = Zero;
+                                XmlName = 'Ustrd';
 
-                                textelement(CdtrRefInf)
-                                {
-                                    MinOccurs = Zero;
+                                trigger OnBeforePassVariable()
+                                begin
+                                    if paymentexportdata."Recipient Reference" <> '' then
+                                        RmtInfUstrd := Format(StrConvMgt.WindowsToASCII(paymentexportdata."Recipient Reference"), -18)
+                                    else
+                                        RmtInfUstrd := Format(StrConvMgt.WindowsToASCII(CompanyInformation.Name), -18);
+                                    if RmtInfUstrd = '' then
+                                        currXMLport.Skip();
+                                end;
 
-                                    textelement(Tp)
-                                    {
-                                        MinOccurs = Zero;
-
-                                        textelement(CdOrPrtry)
-                                        {
-                                            MinOccurs = Zero;
-
-                                            textelement(remittancetext)
-                                            {
-                                                XmlName = 'Prtry';
-                                                MinOccurs = Zero;
-                                            }
-                                        }
-                                    }
-                                }
                             }
 
-                            trigger OnBeforePassVariable()
-                            begin
-                                if paymentexportdata."Recipient Reference" <> '' then
-                                    remittancetext := Format(StrConvMgt.WindowsToASCII(paymentexportdata."Recipient Reference"), -18)
-                                else
-                                    remittancetext := Format(StrConvMgt.WindowsToASCII(CompanyInformation.Name), -18);
-
-                                if remittancetext = '' then
-                                    currXMLport.Skip();
-                            end;
+                            //textelement(Strd)
+                            //{
+                            //    MinOccurs = Zero;
+                            //
+                            //    textelement(CdtrRefInf)
+                            //    {
+                            //        MinOccurs = Zero;
+                            //
+                            //        textelement(Tp)
+                            //        {
+                            //            MinOccurs = Zero;
+                            //
+                            //            textelement(CdOrPrtry)
+                            //            {
+                            //                MinOccurs = Zero;
+                            //
+                            //                textelement(remittancetext)
+                            //                {
+                            //                    XmlName = 'Prtry';
+                            //                    MinOccurs = Zero;
+                            //                }
+                            //            }
+                            //        }
+                            //    }
+                            //}
+                            //
+                            //trigger OnBeforePassVariable()
+                            //begin
+                            //    if paymentexportdata."Recipient Reference" <> '' then
+                            //        remittancetext := Format(StrConvMgt.WindowsToASCII(paymentexportdata."Recipient Reference"), -18)
+                            //    else
+                            //        remittancetext := Format(StrConvMgt.WindowsToASCII(CompanyInformation.Name), -18);
+                            //
+                            //    if remittancetext = '' then
+                            //        currXMLport.Skip();
+                            //end;
                         }
 
                         //PaymentExportData
@@ -587,7 +697,7 @@ xmlport 70500 UKBanking_PAIN_001_001_03
                     }
                     trigger OnAfterGetRecord()
                     begin
-                        BankRules.AdjustPaymentBuffer(PaymentExportDataGroup);
+                        this.BankRules.AdjustPaymentBuffer(PaymentExportDataGroup);
                     end;
                 }
 
@@ -629,16 +739,16 @@ xmlport 70500 UKBanking_PAIN_001_001_03
         if not paymentexportdata.FindSet() then
             Error(NoDataToExportErr);
 
-        InitPmtGroup();
+        this.InitPmtGroup();
         repeat
-            if IsNewGroup() then begin
-                InsertPmtGroup(PaymentGroupNo);
-                InitPmtGroup();
+            if this.IsNewGroup() then begin
+                this.InsertPmtGroup(PaymentGroupNo);
+                this.InitPmtGroup();
             end;
             PaymentExportDataGroup."Line No." += 1;
             PaymentExportDataGroup.Amount += paymentexportdata.Amount;
         until paymentexportdata.Next() = 0;
-        InsertPmtGroup(PaymentGroupNo);
+        this.InsertPmtGroup(PaymentGroupNo);
     end;
 
     local procedure IsNewGroup(): Boolean

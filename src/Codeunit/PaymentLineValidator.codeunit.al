@@ -1,9 +1,11 @@
 namespace kodoo.UKBanking;
+
 using Microsoft.Bank.DirectDebit;
+using Microsoft.Finance.GeneralLedger.Journal;
+using Microsoft.Finance.GeneralLedger.Setup;
 using Microsoft.HumanResources.Employee;
 using Microsoft.Purchases.Vendor;
 using Microsoft.Sales.Customer;
-using Microsoft.Finance.GeneralLedger.Journal;
 
 codeunit 70502 UKBank_PaymentLineValidator
 {
@@ -33,7 +35,8 @@ codeunit 70502 UKBank_PaymentLineValidator
                     Customer.Get(GenJournalLine."Account No.");
 
                     if Customer.Name = '' then
-                        AddFieldEmptyError(GenJournalLine, Customer.TableCaption(), Customer.FieldCaption(Name), GenJournalLine."Account No.");
+                        this.AddFieldEmptyError(GenJournalLine, Customer.TableCaption(), Customer.FieldCaption(Name), GenJournalLine."Account No.");
+                    this.CheckRecipientAddress(GenJournalLine, Customer.Name, Customer.City, Customer."Post Code", Customer."Country/Region Code");
 
                     if GenJournalLine."Recipient Bank Account" <> '' then begin
                         CustomerBankAccount.Get(Customer."No.", GenJournalLine."Recipient Bank Account");
@@ -62,7 +65,9 @@ codeunit 70502 UKBank_PaymentLineValidator
                     Vendor.Get(GenJournalLine."Account No.");
 
                     if Vendor.Name = '' then
-                        AddFieldEmptyError(GenJournalLine, Vendor.TableCaption(), Vendor.FieldCaption(Name), GenJournalLine."Account No.");
+                        this.AddFieldEmptyError(GenJournalLine, Vendor.TableCaption(), Vendor.FieldCaption(Name), GenJournalLine."Account No.");
+
+                    this.CheckRecipientAddress(GenJournalLine, Vendor.Name, Vendor.City, Vendor."Post Code", Vendor."Country/Region Code");
 
                     if GenJnlBatch."Service Level" = "Payment Service Level"::NURG then begin
                         if GenJournalLine."Recipient Bank Account" <> '' then begin
@@ -94,7 +99,9 @@ codeunit 70502 UKBank_PaymentLineValidator
                     Employee.Get(GenJournalLine."Account No.");
 
                     if Employee.FullName() = '' then
-                        AddFieldEmptyError(GenJournalLine, Employee.TableCaption(), Employee.FieldCaption("First Name"), GenJournalLine."Account No.");
+                        this.AddFieldEmptyError(GenJournalLine, Employee.TableCaption(), Employee.FieldCaption("First Name"), GenJournalLine."Account No.");
+                    this.CheckRecipientAddress(GenJournalLine, Employee.FullName(), Employee.City, Employee."Post Code", Employee."Country/Region Code");
+
                     if GenJnlBatch."Service Level" = "Payment Service Level"::NURG then begin
                         if GenJournalLine."Recipient Bank Account" <> '' then begin
                             if Employee."Bank Branch No." = '' then
@@ -122,20 +129,46 @@ codeunit 70502 UKBank_PaymentLineValidator
         IsHandled := true;
     end;
 
+
+    local procedure CheckRecipientAddress(var GenJournalLine: Record "Gen. Journal Line"; Name: text; City: Text; PostCode: text; CountryCode: text)
+    var
+        RecipientNameErr: label 'Recipient Name is missing';
+        RecipientCityErr: label 'Recipient City is missing';
+        RecipientPostCodeErr: label 'Recipient Post Code is missing';
+        RecipientCountryErr: label 'Recipient Country Code is missing';
+    begin
+        if Name = '' then
+            GenJournalLine.InsertPaymentFileError(RecipientNameErr);
+        if City = '' then
+            GenJournalLine.InsertPaymentFileError(RecipientCityErr);
+        if PostCode = '' then
+            GenJournalLine.InsertPaymentFileError(RecipientPostCodeErr);
+        if CountryCode = '' then
+            GenJournalLine.InsertPaymentFileError(RecipientCountryErr);
+    end;
+
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"SEPA CT-Check Line", OnAfterCheckGenJnlLine, '', false, false)]
     local procedure SEPACTCheckLine_OnAfterCheckGenJnlLine(var GenJournalLine: Record "Gen. Journal Line")
     var
+        GLSetup: Record "General Ledger Setup";
         GenJnlBatch: Record "Gen. Journal Batch";
         BankRules: Codeunit "Bank Export Rules";
-        CurrencyPaymentErr: Label 'Currency payments can only be made in an international payments batch.';
+        CurrencyPaymentErr: Label 'Currency payments cannot be made in a BACS payments batch.';
     begin
         if BankRules.UKBankType(GenJournalLine) = "UK Bank File Format"::none then
             exit;
 
-        if GenJournalLine."Currency Code" in ['', 'GBP'] then
+        if GenJournalLine."Currency Code" = '' then begin
+            GLSetup.SetLoadFields("LCY Code");
+            GLSetup.Get();
+            GenJournalLine."Currency Code" := GLSetup."LCY Code";
+        end;
+
+        if GenJournalLine."Currency Code" = 'GBP' then
             exit;
         GenJnlBatch.Get(GenJournalLine."Journal Template Name", GenJournalLine."Journal Batch Name");
-        if GenJnlBatch."Service Level" = "Payment Service Level"::NURG then
+        //if GenJnlBatch."Service Level" = "Payment Service Level"::NURG then
+        if GenJnlBatch."Payment File Type" = enum::"Payment File Type"::BACS then
             GenJournalLine.InsertPaymentFileError(CurrencyPaymentErr);
     end;
 
